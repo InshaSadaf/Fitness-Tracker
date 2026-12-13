@@ -101,7 +101,6 @@ venv.bak/
 data/interim/*.pkl
 data/processed/*.pkl
 models/*.joblib
-reports/metrics/
 mlruns/
 .pytest_cache/
 .ruff_cache/

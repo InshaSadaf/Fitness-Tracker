@@ -25,11 +25,22 @@ st.set_page_config(page_title="Fitness Tracker", page_icon="🏋️", layout="wi
 st.title("🏋️ Barbell exercise classifier & rep counter")
 st.caption("Wrist-worn accelerometer + gyroscope → exercise type and number of repetitions")
 
-try:
-    artifact = load_artifact()
-except ModelNotFoundError:
-    st.error("No trained model found. Run `make pipeline` first.")
-    st.stop()
+
+@st.cache_resource(show_spinner="First start on this server: building features and training the model (~30 s)…")
+def get_artifact():
+    try:
+        return load_artifact()
+    except ModelNotFoundError:
+        # Fresh deployment (e.g. Streamlit Community Cloud): no model file is committed, so rebuild it
+        # from the raw data with the model selected by the last full evaluation.
+        from src.pipeline.run_pipeline import bootstrap
+
+        bootstrap()
+        load_artifact.cache_clear()
+        return load_artifact()
+
+
+artifact = get_artifact()
 
 m = artifact["metrics"]
 c1, c2, c3, c4 = st.columns(4)

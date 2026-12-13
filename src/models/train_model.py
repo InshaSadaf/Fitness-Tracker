@@ -232,6 +232,8 @@ def main() -> dict:
         "feature_set": best["feature_set"],
         "n_features": len(cols),
         "best_params": {k.replace("model__", ""): str(v) for k, v in search.best_params_.items()},
+        # machine-readable copy, used by train_fast() to rebuild the selected model without re-searching
+        "best_params_raw": {k: list(v) if isinstance(v, tuple) else v for k, v in search.best_params_.items()},
         "random_split_accuracy": float(best["random_split_acc"]),
         "lopo_cv_accuracy_untuned": float(best["lopo_acc"]),
         "lopo_cv_accuracy_tuned": round(float(search.best_score_), 4),
@@ -257,6 +259,35 @@ def main() -> dict:
     log.info(
         "Hold-out (%s) accuracy=%.3f  macro-F1=%.3f", hold, metrics["holdout_accuracy"], metrics["holdout_macro_f1"]
     )
+    return metrics
+
+
+def train_fast() -> dict:
+    """Rebuild the model chosen by the last full evaluation (reports/metrics/metrics.json)
+    without re-running the model comparison. Takes seconds instead of minutes; used to
+    bootstrap a fresh deployment (e.g. Streamlit Community Cloud) where no model file exists.
+    The reported metrics are those of the full evaluation run that selected the model."""
+    cfg = load_config()
+    metrics = json.loads((path("reports") / "metrics" / "metrics.json").read_text())
+    df = pd.read_pickle(path("interim") / DATA_FEATURES)
+    X, y = df.drop(columns=META), df["label"]
+    cols = feature_sets(df, cfg["features"]["pca_components"], cfg["features"]["n_clusters"])[metrics["feature_set"]]
+    params = {
+        k: tuple(v) if k.endswith("hidden_layer_sizes") else v for k, v in metrics.get("best_params_raw", {}).items()
+    }
+    pipe = make_pipeline(candidate_models(cfg["training"]["random_state"])[metrics["model"]], cols, cfg)
+    pipe.set_params(**params).fit(X, y)
+    artifact = {
+        "pipeline": pipe,
+        "labels": sorted(y.unique()),
+        "feature_columns": cols,
+        "metrics": metrics,
+        "trained_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
+        "versions": {"python": platform.python_version(), "sklearn": sklearn.__version__},
+        "n_training_rows": len(df),
+    }
+    joblib.dump(artifact, path("models") / MODEL_FILE, compress=3)
+    log.info("Fast-trained %s on %s -> models/%s", metrics["model"], metrics["feature_set"], MODEL_FILE)
     return metrics
 
 

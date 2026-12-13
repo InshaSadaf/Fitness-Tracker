@@ -21,6 +21,7 @@ STAGES = {
     "outliers": remove_outliers.main,
     "features": build_features.main,
     "train": train_model.main,
+    "train_fast": train_model.train_fast,  # rebuild the already-selected model (deployment bootstrap)
     "reps": count_repetitions.main,
 }
 
@@ -37,8 +38,14 @@ def run(stages: list[str]) -> None:
 
 def main() -> None:
     ap = argparse.ArgumentParser()
-    ap.add_argument("--stages", nargs="+", choices=list(STAGES), default=list(STAGES))
+    ap.add_argument("--stages", nargs="+", choices=list(STAGES), default=[s for s in STAGES if s != "train_fast"])
     run(ap.parse_args().stages)
+
+
+def bootstrap() -> None:
+    """Fast path for a fresh server: data -> outliers -> features -> train_fast (~20 s).
+    Rep-counting parameters come from the committed reports/metrics/rep_params.json."""
+    run(["data", "outliers", "features", "train_fast"])
 
 
 if __name__ == "__main__":
