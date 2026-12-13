@@ -199,9 +199,14 @@ def main() -> dict:
     y_pred = holdout_pipe.predict(X[te])
     labels = sorted(y.unique())
     report = classification_report(y[te], y_pred, labels=labels, output_dict=True, zero_division=0)
+
+    # Confusion matrix pooled over all 5 unseen-participant folds (more informative than one person)
+    tuned = make_pipeline(base, cols, cfg).set_params(**search.best_params_)
+    lopo_pred = cross_val_predict(tuned, X, y, groups=groups, cv=lopo, n_jobs=-1)
+    per_person = pd.Series(lopo_pred == y.to_numpy()).groupby(groups.to_numpy()).mean().round(4)
     fig, ax = plt.subplots(figsize=(6.5, 5.5))
-    ConfusionMatrixDisplay.from_predictions(y[te], y_pred, labels=labels, cmap="Blues", ax=ax, colorbar=False)
-    ax.set_title(f"Confusion matrix — unseen participant {hold}")
+    ConfusionMatrixDisplay.from_predictions(y, lopo_pred, labels=labels, cmap="Blues", ax=ax, colorbar=False)
+    ax.set_title("Confusion matrix — each participant predicted while unseen")
     fig.tight_layout()
     fig.savefig(fig_dir / "confusion_matrix.png", dpi=130)
     plt.close(fig)
@@ -232,6 +237,8 @@ def main() -> dict:
         "holdout_accuracy": round(float(accuracy_score(y[te], y_pred)), 4),
         "holdout_macro_f1": round(float(report["macro avg"]["f1-score"]), 4),
         "holdout_per_class_f1": {k: round(v["f1-score"], 4) for k, v in report.items() if k in labels},
+        "lopo_accuracy_per_participant": per_person.to_dict(),
+        "lopo_macro_f1": round(float(f1_score(y, lopo_pred, average="macro")), 4),
     }
     artifact = {
         "pipeline": final,
