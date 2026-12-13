@@ -9,9 +9,19 @@
 
 from sklearn.decomposition import PCA
 
-
-import util.util as util
 from scipy.signal import butter, lfilter, filtfilt
+
+
+def normalize_dataset(data_table, cols):
+    """Mean-center and range-scale selected DataFrame columns."""
+    normalized = data_table.copy()
+
+    for col in cols:
+        values = data_table[col]
+        value_range = values.max() - values.min()
+        normalized[col] = 0.0 if value_range == 0 else (values - values.mean()) / value_range
+
+    return normalized
 
 # This class removes the high frequency data (that might be considered noise) from the data.
 class LowPassFilter:
@@ -41,7 +51,7 @@ class PrincipalComponentAnalysis:
     # Perform the PCA on the selected columns and return the explained variance.
     def determine_pc_explained_variance(self, data_table, cols):
         # Normalize the data first.
-        dt_norm = util.normalize_dataset(data_table, cols)
+        dt_norm = normalize_dataset(data_table, cols)
 
         # perform the PCA.
         self.pca = PCA(n_components = len(cols))
@@ -53,7 +63,7 @@ class PrincipalComponentAnalysis:
     # We add new pca columns.
     def apply_pca(self, data_table, cols, number_comp):
         # Normalize the data first.
-        dt_norm = util.normalize_dataset(data_table, cols)
+        dt_norm = normalize_dataset(data_table, cols)
 
         # perform the PCA.
         self.pca = PCA(n_components = number_comp)
