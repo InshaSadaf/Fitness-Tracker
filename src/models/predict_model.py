@@ -54,7 +54,7 @@ def predict_recording(acc_raw: pd.DataFrame, gyr_raw: pd.DataFrame, model_path: 
     reps = None
     if exercise != "rest":
         p = load_rep_params().get(exercise, {"column": "acc_r", "cutoff": cfg["reps"]["cutoff"]})
-        reps, _ = count_reps(signal, p["column"], p["cutoff"])
+        reps, _ = count_reps(signal, p["column"], p["cutoff"], p.get("prominence", 0.0))
 
     return {
         "exercise": exercise,

@@ -24,7 +24,7 @@ matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
-from scipy.signal import argrelextrema
+from scipy.signal import find_peaks
 
 from src.config import DATA_PROCESSED, load_config, path
 from src.features.build_features import add_magnitudes, lowpass
@@ -36,17 +36,27 @@ FS = 5.0
 ORDER = 10
 CANDIDATE_COLUMNS = ["acc_r", "gyr_r", "acc_x", "acc_y", "acc_z", "gyr_x", "gyr_y", "gyr_z"]
 CANDIDATE_CUTOFFS = [0.3, 0.35, 0.4, 0.45, 0.5, 0.55, 0.6, 0.65, 0.7]
+# minimum peak prominence as a fraction of the signal range: ignores half-reps / wobble at set start & end
+CANDIDATE_PROMINENCE = [0.0, 0.1, 0.2, 0.3]
 PARAMS_FILE = "rep_params.json"
 
 
-def count_reps(set_df: pd.DataFrame, column: str = "acc_r", cutoff: float = 0.4) -> tuple[int, pd.Series]:
+def find_rep_peaks(signal: np.ndarray, prominence: float = 0.0) -> np.ndarray:
+    rng = float(np.nanmax(signal) - np.nanmin(signal)) if len(signal) else 0.0
+    peaks, _ = find_peaks(signal, prominence=prominence * rng if rng > 0 else None)
+    return peaks
+
+
+def count_reps(
+    set_df: pd.DataFrame, column: str = "acc_r", cutoff: float = 0.4, prominence: float = 0.0
+) -> tuple[int, pd.Series]:
     """Return (rep count, filtered signal) for one set of 200 ms sensor data."""
     df = set_df.copy()
     if "acc_r" not in df.columns:
         df = add_magnitudes(df)
     df[column] = df[column].interpolate(limit_direction="both")
     filtered = lowpass(df[[column]], [column], FS, cutoff, ORDER)[column]
-    peaks = argrelextrema(filtered.to_numpy(), np.greater)[0]
+    peaks = find_rep_peaks(filtered.to_numpy(), prominence)
     return int(len(peaks)), filtered
 
 
@@ -64,15 +74,21 @@ def _grid_errors(sets: list[tuple]) -> pd.DataFrame:
     for set_id, label, person, truth, g in sets:
         for col in CANDIDATE_COLUMNS:
             for cut in CANDIDATE_CUTOFFS:
-                n, _ = count_reps(g, col, cut)
-                rows.append((set_id, label, person, truth, col, cut, n, abs(n - truth)))
-    return pd.DataFrame(rows, columns=["set", "label", "participant", "truth", "column", "cutoff", "pred", "abs_err"])
+                _, sig = count_reps(g, col, cut)
+                for prom in CANDIDATE_PROMINENCE:
+                    n = len(find_rep_peaks(sig.to_numpy(), prom))
+                    rows.append((set_id, label, person, truth, col, cut, prom, n, abs(n - truth)))
+    cols = ["set", "label", "participant", "truth", "column", "cutoff", "prominence", "pred", "abs_err"]
+    return pd.DataFrame(rows, columns=cols)
 
 
 def _best_params(grid: pd.DataFrame) -> dict[str, dict]:
-    mae = grid.groupby(["label", "column", "cutoff"])["abs_err"].mean().reset_index()
+    mae = grid.groupby(["label", "column", "cutoff", "prominence"])["abs_err"].mean().reset_index()
     best = mae.loc[mae.groupby("label")["abs_err"].idxmin()]
-    return {r.label: {"column": r.column, "cutoff": float(r.cutoff)} for r in best.itertuples()}
+    return {
+        r.label: {"column": r.column, "cutoff": float(r.cutoff), "prominence": float(r.prominence)}
+        for r in best.itertuples()
+    }
 
 
 def load_rep_params() -> dict[str, dict]:
@@ -99,12 +115,13 @@ def main() -> dict:
         params = _best_params(grid[grid["participant"] != person])
         test = grid[grid["participant"] == person]
         for label, p in params.items():
-            sel = test[(test["label"] == label) & (test["column"] == p["column"]) & np.isclose(test["cutoff"], p["cutoff"])]
+            sel = test[(test["label"] == label) & (test["column"] == p["column"]) & np.isclose(test["cutoff"], p["cutoff"])
+                       & np.isclose(test["prominence"], p["prominence"])]
             held_out.append(sel)
     held_out = pd.concat(held_out)
 
     # Baseline: one global setting (acc_r, 0.4 Hz) for every exercise
-    baseline = grid[(grid["column"] == "acc_r") & np.isclose(grid["cutoff"], 0.4)]
+    baseline = grid[(grid["column"] == "acc_r") & np.isclose(grid["cutoff"], 0.4) & (grid["prominence"] == 0)]
 
     final_params = _best_params(grid)
     (out_dir / PARAMS_FILE).write_text(json.dumps(final_params, indent=2))
@@ -126,8 +143,8 @@ def main() -> dict:
     for ax, label in zip(axes, sorted(final_params)):
         set_id, _, _, truth, g = next(s for s in sets if s[1] == label)
         p = final_params[label]
-        n, sig = count_reps(g, p["column"], p["cutoff"])
-        peaks = argrelextrema(sig.to_numpy(), np.greater)[0]
+        n, sig = count_reps(g, p["column"], p["cutoff"], p["prominence"])
+        peaks = find_rep_peaks(sig.to_numpy(), p["prominence"])
         ax.plot(sig.to_numpy(), color="#2a6fdb")
         ax.plot(peaks, sig.to_numpy()[peaks], "o", color="#d1495b")
         ax.set_title(f"{label}: counted {n} / true {truth}", fontsize=10)

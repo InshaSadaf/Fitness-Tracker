@@ -146,8 +146,8 @@ def plot_comparison(results: pd.DataFrame, out) -> None:
     ax.set_yticks(y, best_per_model["model"])
     ax.set_xlim(0.4, 1.0)
     ax.set_xlabel("Accuracy")
-    ax.set_title("Model comparison — best feature set per model")
-    ax.legend(loc="lower right", frameon=False)
+    ax.set_title("Model comparison — best feature set per model", pad=28)
+    ax.legend(loc="lower left", bbox_to_anchor=(0, 1.0), ncol=2, frameon=False)
     for s in ("top", "right"):
         ax.spines[s].set_visible(False)
     fig.tight_layout()
