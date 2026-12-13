@@ -10,6 +10,7 @@ stops a heavy deadlift from being flagged just because it differs from resting.
 Outliers become NaN (not dropped) so the time grid stays intact; they are interpolated
 in the feature stage.
 """
+
 from __future__ import annotations
 
 import numpy as np

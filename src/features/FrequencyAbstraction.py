@@ -7,6 +7,7 @@ This is a vectorised rewrite of the book's FourierTransformation: instead of a P
 rolling().apply() per column (slow), all windows are built at once with
 numpy's sliding_window_view and transformed in a single rfft call.
 """
+
 from __future__ import annotations
 
 import numpy as np

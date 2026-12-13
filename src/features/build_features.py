@@ -18,6 +18,7 @@ Steps per set:
 Then rows with incomplete windows are dropped and every 2nd row is kept, because
 neighbouring windows overlap ~90% and would otherwise look like duplicate samples.
 """
+
 from __future__ import annotations
 
 import numpy as np
@@ -66,9 +67,7 @@ def engineer_recording_features(recording: pd.DataFrame, cfg: dict | None = None
     for agg in ("mean", "std"):
         df = num.abstract_numerical(df, cols, f["temporal_window"], agg)
 
-    df = FourierTransformation().abstract_frequency(
-        df, cols, f["frequency_window"], f["sampling_frequency"]
-    )
+    df = FourierTransformation().abstract_frequency(df, cols, f["frequency_window"], f["sampling_frequency"])
     return df
 
 

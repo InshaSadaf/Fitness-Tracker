@@ -5,6 +5,7 @@ dataset before splitting, test-set information leaks into the training features.
 Wrapping them in a transformer lets sklearn's Pipeline fit them on the training fold
 only, and the fitted state ships inside the saved model for inference.
 """
+
 from __future__ import annotations
 
 import numpy as np
@@ -58,9 +59,9 @@ class PCAClusterAugmenter(BaseEstimator, TransformerMixin):
 
     def get_feature_names_out(self, input_features=None):
         base = list(input_features) if input_features is not None else []
-        return base + [f"pca_{i + 1}" for i in range(self.n_components)] + [
-            f"cluster_{k}" for k in range(self.n_clusters)
-        ]
+        return (
+            base + [f"pca_{i + 1}" for i in range(self.n_components)] + [f"cluster_{k}" for k in range(self.n_clusters)]
+        )
 
 
 class ColumnSelector(BaseEstimator, TransformerMixin):

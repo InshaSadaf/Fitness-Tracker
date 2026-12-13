@@ -14,6 +14,7 @@ person, the grid search only sees the other four people, and the error is measur
 the held-out person. The final parameters (tuned on everyone) are saved for inference.
 Ground truth: heavy sets = 5 reps, medium sets = 10 reps (the data-collection protocol).
 """
+
 from __future__ import annotations
 
 import json
@@ -52,7 +53,7 @@ def count_reps(
 ) -> tuple[int, pd.Series]:
     """Return (rep count, filtered signal) for one set of 200 ms sensor data."""
     df = set_df.copy()
-    if "acc_r" not in df.columns:
+    if column not in df.columns and column in ("acc_r", "gyr_r"):
         df = add_magnitudes(df)
     df[column] = df[column].interpolate(limit_direction="both")
     filtered = lowpass(df[[column]], [column], FS, cutoff, ORDER)[column]
@@ -115,8 +116,12 @@ def main() -> dict:
         params = _best_params(grid[grid["participant"] != person])
         test = grid[grid["participant"] == person]
         for label, p in params.items():
-            sel = test[(test["label"] == label) & (test["column"] == p["column"]) & np.isclose(test["cutoff"], p["cutoff"])
-                       & np.isclose(test["prominence"], p["prominence"])]
+            sel = test[
+                (test["label"] == label)
+                & (test["column"] == p["column"])
+                & np.isclose(test["cutoff"], p["cutoff"])
+                & np.isclose(test["prominence"], p["prominence"])
+            ]
             held_out.append(sel)
     held_out = pd.concat(held_out)
 
@@ -140,7 +145,7 @@ def main() -> dict:
 
     # Example plot: one set per exercise with detected peaks
     fig, axes = plt.subplots(1, 5, figsize=(18, 3.2))
-    for ax, label in zip(axes, sorted(final_params)):
+    for ax, label in zip(axes, sorted(final_params), strict=False):
         set_id, _, _, truth, g = next(s for s in sets if s[1] == label)
         p = final_params[label]
         n, sig = count_reps(g, p["column"], p["cutoff"], p["prominence"])
@@ -155,8 +160,12 @@ def main() -> dict:
     plt.close(fig)
 
     log.info("Baseline MAE (acc_r, 0.4 Hz everywhere): %.2f reps", results["baseline_mae_acc_r_0.4Hz"])
-    log.info("Tuned, unseen-participant MAE: %.2f reps | exact %.0f%% | within 1 rep %.0f%%",
-             results["lopo_mae"], 100 * results["lopo_exact_match_rate"], 100 * results["lopo_within_1_rep_rate"])
+    log.info(
+        "Tuned, unseen-participant MAE: %.2f reps | exact %.0f%% | within 1 rep %.0f%%",
+        results["lopo_mae"],
+        100 * results["lopo_exact_match_rate"],
+        100 * results["lopo_within_1_rep_rate"],
+    )
     log.info("Per exercise: %s", per_ex)
     return results
 

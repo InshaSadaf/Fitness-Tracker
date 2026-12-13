@@ -10,6 +10,7 @@ Evaluation protocol (the important part):
     has never seen. This is what a product shipped to new users would experience,
     so model selection is done on LOPO accuracy, not on the random split.
 """
+
 from __future__ import annotations
 
 import json
@@ -121,13 +122,20 @@ def compare_models(df: pd.DataFrame, cfg: dict) -> pd.DataFrame:
             )
             log.info(
                 "%-22s %-24s random=%.3f  LOPO=%.3f",
-                set_name, model_name, random_acc, rows[-1]["lopo_acc"],
+                set_name,
+                model_name,
+                random_acc,
+                rows[-1]["lopo_acc"],
             )
     return pd.DataFrame(rows).sort_values("lopo_acc", ascending=False).reset_index(drop=True)
 
 
 PARAM_GRIDS = {
-    "random_forest": {"model__n_estimators": [200, 400], "model__min_samples_leaf": [1, 3], "model__max_features": ["sqrt", 0.3]},
+    "random_forest": {
+        "model__n_estimators": [200, 400],
+        "model__min_samples_leaf": [1, 3],
+        "model__max_features": ["sqrt", 0.3],
+    },
     "hist_gradient_boosting": {"model__learning_rate": [0.05, 0.1], "model__max_leaf_nodes": [15, 31]},
     "logistic_regression": {"model__C": [0.1, 1.0, 10.0]},
     "knn": {"model__n_neighbors": [5, 9, 15], "model__weights": ["uniform", "distance"]},
@@ -237,7 +245,9 @@ def main() -> dict:
     joblib.dump(artifact, path("models") / MODEL_FILE, compress=3)
     (metrics_dir / "metrics.json").write_text(json.dumps(metrics, indent=2))
     log.info("Saved model -> models/%s", MODEL_FILE)
-    log.info("Hold-out (%s) accuracy=%.3f  macro-F1=%.3f", hold, metrics["holdout_accuracy"], metrics["holdout_macro_f1"])
+    log.info(
+        "Hold-out (%s) accuracy=%.3f  macro-F1=%.3f", hold, metrics["holdout_accuracy"], metrics["holdout_macro_f1"]
+    )
     return metrics
 
 

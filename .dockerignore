@@ -1,0 +1,10 @@
+venv/
+.venv/
+.git/
+**/__pycache__/
+data/interim/*.pkl
+models/*.joblib
+reports/
+notebooks/
+.pytest_cache/
+.ruff_cache/

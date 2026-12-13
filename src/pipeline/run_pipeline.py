@@ -1,8 +1,9 @@
 """Run the whole pipeline, or a subset of stages, with one command.
 
-    python -m src.pipeline.run_pipeline                 # all stages
-    python -m src.pipeline.run_pipeline --stages train reps
+python -m src.pipeline.run_pipeline                 # all stages
+python -m src.pipeline.run_pipeline --stages train reps
 """
+
 from __future__ import annotations
 
 import argparse

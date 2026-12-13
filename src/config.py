@@ -4,6 +4,7 @@ Why: the original scripts used '../../data/...' and Windows backslashes, so they
 ran from one folder on one OS. Resolving from the project root makes every stage runnable
 from anywhere (CLI, tests, Docker, CI).
 """
+
 from __future__ import annotations
 
 from functools import lru_cache
