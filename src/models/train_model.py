@@ -73,7 +73,9 @@ def candidate_models(seed: int) -> dict[str, object]:
         "knn": KNeighborsClassifier(n_neighbors=7),
         "decision_tree": DecisionTreeClassifier(random_state=seed),
         "naive_bayes": GaussianNB(),
-        "mlp": MLPClassifier(hidden_layer_sizes=(100,), max_iter=500, early_stopping=True, random_state=seed),
+        # early_stopping=False: scikit-learn 1.7.x crashes when early stopping validates on string labels
+        # (TypeError in np.isnan). Stopping on training-loss plateau (n_iter_no_change) still applies.
+        "mlp": MLPClassifier(hidden_layer_sizes=(100,), max_iter=500, random_state=seed),
     }
 
 

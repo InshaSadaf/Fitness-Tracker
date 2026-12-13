@@ -12,7 +12,7 @@ from raw CSV files to a tested, containerised REST API and an interactive demo.
 
 | | Result (evaluated on **participants the model never saw**) |
 |---|---|
-| Exercise classification (bench, deadlift, OHP, row, squat, rest) | **96.5 % accuracy** · macro-F1 **0.98** |
+| Exercise classification (bench, deadlift, OHP, row, squat, rest) | **96.9 % accuracy** · macro-F1 **0.98** |
 | Repetition counting | **0.60 reps** mean absolute error · **87 %** of sets within ±1 rep |
 | Inference latency (API, full recording) | ~75 ms |
 
@@ -59,15 +59,16 @@ flowchart LR
 | 1 · raw sensor axes (6) | 88.7 % |
 | 2 · + magnitudes + PCA (11) | 89.4 % |
 | 3 · + 1 s rolling mean / std (27) | 95.9 % |
-| 4 · + FFT features + clusters (120) | **96.5 %** |
+| 4 · + FFT features + clusters (120) | **96.9 %** |
 
 **Findings**
 - **Features matter far more than the model.** Going from raw signals to temporal + frequency
-  features adds ~8 points; the top four models are within 0.6 points of each other.
-- **The random split overstates performance** (99.7 % vs 96.5 %) — exactly the leakage the LOPO protocol guards against.
+  features adds ~8 points; the top four models (MLP, logistic regression, random forest, KNN)
+  are within 1 point of each other — smaller than the spread between participants (± 4 points).
+- **The random split overstates performance** (99.8 % vs 96.9 %) — exactly the leakage the LOPO protocol guards against.
 - **Bench press ↔ overhead press** is the only notable confusion — both are pressing movements
   with a similar wrist trajectory.
-- Generalisation varies by person (89 %–100 %); participant B, with the fewest sets, is hardest.
+- Generalisation varies by person (91 %–100 %); participant B, with the fewest sets, is hardest.
   More participants would help more than a bigger model.
 
 ![Confusion matrix](reports/figures/confusion_matrix.png)
@@ -112,7 +113,7 @@ curl -X POST localhost:8000/predict \
 ```
 ```json
 {"exercise": "row", "confidence": 0.996, "repetitions": 5, "duration_seconds": 9.2,
- "window_agreement": 1.0, "model": "logistic_regression", "latency_ms": 73.3, "...": "..."}
+ "window_agreement": 1.0, "model": "mlp", "latency_ms": 73.3, "...": "..."}
 ```
 
 ## Project structure
