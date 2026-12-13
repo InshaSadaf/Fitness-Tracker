@@ -26,7 +26,7 @@ st.title("🏋️ Barbell exercise classifier & rep counter")
 st.caption("Wrist-worn accelerometer + gyroscope → exercise type and number of repetitions")
 
 
-@st.cache_resource(show_spinner="First start on this server: building features and training the model (~30 s)…")
+@st.cache_resource(show_spinner="First start on this server: building features and training the model (a few seconds)…")
 def get_artifact():
     try:
         return load_artifact()
