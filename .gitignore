@@ -96,3 +96,12 @@ venv/
 ENV/
 env.bak/
 venv.bak/
+
+# Generated artifacts (reproduce with `make pipeline`)
+data/interim/*.pkl
+data/processed/*.pkl
+models/*.joblib
+reports/metrics/
+mlruns/
+.pytest_cache/
+.ruff_cache/
