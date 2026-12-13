@@ -1,0 +1,19 @@
+[project]
+name = "fitness-tracker"
+version = "1.0.0"
+description = "Barbell exercise classification and repetition counting from wrist-worn IMU data"
+requires-python = ">=3.10"
+
+[tool.ruff]
+line-length = 120
+target-version = "py310"
+extend-exclude = ["notebooks", "venv", "src/features/TemporalAbstraction.py", "src/features/DataTransformation.py", "src/visualization"]
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP"]
+ignore = ["E402", "B008"]  # B008: FastAPI File() defaults are idiomatic
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-q"
+filterwarnings = ["ignore::DeprecationWarning", "ignore::FutureWarning"]

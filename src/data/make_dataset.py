@@ -1,194 +1,118 @@
+"""Stage 1 — Raw MetaMotion CSVs -> one time-aligned, resampled dataset.
+
+Input : data/raw/MetaMotion/*.csv  (one accelerometer + one gyroscope file per set)
+Output: data/interim/01_data_processed.pkl
+
+The interactive exploration that led to this lives in
+notebooks/exploration/01_make_dataset_exploration.py.
+"""
+
+from __future__ import annotations
+
+import re
+from pathlib import Path
+
 import pandas as pd
-from glob import glob
 
-# --------------------------------------------------------------
-# Read single CSV file
-# --------------------------------------------------------------
-single_file_acc = pd.read_csv(
-    '../../data/raw/MetaMotion/A-bench-heavy2-rpe8_MetaWear_2019-01-11T16.10.08.270_C42732BE255C_Accelerometer_12.500Hz_1.4.4.csv'
-)
+from src.config import DATA_PROCESSED, load_config, path
+from src.utils.logger import get_logger
 
-single_file_gyr = pd.read_csv(
-    "../../data/raw/MetaMotion/A-rest-standing_MetaWear_2019-01-18T18.25.39.382_C42732BE255C_Gyroscope_25.000Hz_1.4.41.csv"
-)
+log = get_logger(__name__)
 
-# --------------------------------------------------------------
-# List all data in data/raw/MetaMotion
-# --------------------------------------------------------------
-files= glob("../../data/raw/MetaMotion/*.csv")
-len(files)
-# --------------------------------------------------------------
-# Extract features from filename
-# --------------------------------------------------------------
-data_path ="../../data/raw/MetaMotion\\"
-f = files[0]
-
-participant = f.split("-")[0].replace(data_path,"")
-label = f.split("-")[1]
-category= f.split("-")[2].rstrip("123")
-
-df = pd.read_csv(f)
-df['participant'] = participant
-df['label'] = label
-df['category'] = category
-
-# --------------------------------------------------------------
-# Read all files
-# --------------------------------------------------------------
-acc_df = pd.DataFrame()
-gyr_df = pd.DataFrame()
-
-acc_set = 1
-gyr_set = 1
+SENSOR_COLS = ["acc_x", "acc_y", "acc_z", "gyr_x", "gyr_y", "gyr_z"]
+META_COLS = ["participant", "label", "category", "set"]
+_RAW_DROP = ["epoch (ms)", "time (01:00)", "elapsed (s)"]
 
 
-for f in files:
-    participant = f.split("-")[0].replace(data_path,"")
-    label = f.split("-")[1]
-    category = f.split("-")[2].rstrip("123").rstrip("_MetaWear_2019")
+def parse_filename(file: str | Path) -> dict[str, str]:
+    """'A-bench-heavy2-rpe8_MetaWear_...csv' -> participant A, label bench, category heavy.
 
-    df=pd.read_csv(f)
-    df['participant'] = participant
-    df['label'] = label
-    df['category'] = category
-
-    if "Accelerometer" in f:
-        df['set']=acc_set
-        acc_set+=1
-        acc_df = pd.concat([acc_df,df])
-    elif "Gyroscope" in f:
-        df['gyr']=gyr_set
-        gyr_set += 1
-        gyr_df = pd.concat([gyr_df,df])
-
-acc_df[acc_df['set']==10].head()
-# --------------------------------------------------------------
-# Working with datetimes
-# --------------------------------------------------------------
-acc_df.info()
-
-pd.to_datetime(df['epoch (ms)'],unit='ms')
-pd.to_datetime(df['time (01:00)'])
+    Uses the file *name* only (pathlib), so it works on Windows and Linux alike —
+    the old version split on a hard-coded '..\\MetaMotion\\' prefix.
+    """
+    name = Path(file).name.split("_MetaWear")[0]
+    parts = name.split("-")
+    return {
+        "participant": parts[0],
+        "label": parts[1],
+        "category": re.sub(r"\d+$", "", parts[2]),
+    }
 
 
-
-acc_df.index = pd.to_datetime(acc_df["epoch (ms)"],unit ="ms")
-gyr_df.index = pd.to_datetime(gyr_df["epoch (ms)"],unit = "ms")
-
-
-del acc_df["epoch (ms)"]
-del acc_df["time (01:00)"]
-del acc_df["elapsed (s)"]
+def _to_time_index(df: pd.DataFrame) -> pd.DataFrame:
+    df = df.copy()
+    df.index = pd.to_datetime(df["epoch (ms)"], unit="ms")
+    df.index.name = "epoch (ms)"
+    return df.drop(columns=[c for c in _RAW_DROP if c in df.columns])
 
 
-del gyr_df["epoch (ms)"]
-del gyr_df["time (01:00)"]
-del gyr_df["elapsed (s)"]
-# --------------------------------------------------------------
-# Turn into function
-# --------------------------------------------------------------
-
-files = glob("../../data/raw/MetaMotion/*.csv")
-
-def read_data_from_files(files):
-
-    acc_df = pd.DataFrame()
-    gyr_df = pd.DataFrame()
-
-    acc_set = 1
-    gyr_set = 1
-
-    for f in files:
-        participant = f.split("-")[0].replace(data_path,"")
-        label = f.split("-")[1]
-        category = f.split("-")[2].rstrip("123").rstrip("_MetaWear_2019")
-
-        df=pd.read_csv(f)
-        df['participant'] = participant
-        df['label'] = label
-        df['category'] = category
-
-        if "Accelerometer" in f:
-            df['set']=acc_set
-            acc_set+=1
-            acc_df = pd.concat([acc_df,df])
-        elif "Gyroscope" in f:
-            df['gyr']=gyr_set
+def read_data_from_files(files: list[Path]) -> tuple[pd.DataFrame, pd.DataFrame]:
+    """Read all CSVs, tag them with metadata and give every recording a set id."""
+    acc_frames, gyr_frames = [], []
+    acc_set = gyr_set = 1
+    for f in sorted(files):  # sorted -> deterministic set ids on every OS
+        meta = parse_filename(f)
+        df = pd.read_csv(f)
+        for k, v in meta.items():
+            df[k] = v
+        if "Accelerometer" in f.name:
+            df["set"] = acc_set
+            acc_set += 1
+            acc_frames.append(df)
+        elif "Gyroscope" in f.name:
+            df["set"] = gyr_set
             gyr_set += 1
-            gyr_df = pd.concat([gyr_df,df])
-
-    # acc_df[acc_df['set']==10].head()
-
-    # pd.to_datetime(df['epoch (ms)'],unit='ms')
-    # pd.to_datetime(df['time (01:00)'])
+            gyr_frames.append(df)
+    return _to_time_index(pd.concat(acc_frames)), _to_time_index(pd.concat(gyr_frames))
 
 
+def merge_sensors(acc_df: pd.DataFrame, gyr_df: pd.DataFrame) -> pd.DataFrame:
+    """Column-wise merge on timestamp. Metadata comes from the accelerometer side."""
+    acc = acc_df.iloc[:, :3].copy()
+    acc.columns = SENSOR_COLS[:3]
+    gyr = gyr_df.iloc[:, :3].copy()
+    gyr.columns = SENSOR_COLS[3:]
+    meta = acc_df[[c for c in META_COLS if c in acc_df.columns]]
+    merged = pd.concat([acc, gyr, meta], axis=1, sort=True)
+    return merged
 
-    acc_df.index = pd.to_datetime(acc_df["epoch (ms)"],unit ="ms")
-    gyr_df.index = pd.to_datetime(gyr_df["epoch (ms)"],unit = "ms")
 
-    del acc_df["epoch (ms)"]
-    del acc_df["time (01:00)"]
-    del acc_df["elapsed (s)"]
+def resample(df: pd.DataFrame, rule: str = "200ms") -> pd.DataFrame:
+    """Bring 12.5 Hz acc + 25 Hz gyr onto one grid. Done per day so we never create
+    empty rows for the hours between recording sessions."""
+    agg = {c: "mean" for c in SENSOR_COLS}
+    agg.update({c: "last" for c in META_COLS if c in df.columns})
+    days = [g for _, g in df.groupby(pd.Grouper(freq="D"))]
+    out = pd.concat([d.resample(rule).agg(agg).dropna() for d in days if len(d)])
+    if "set" in out.columns:
+        out["set"] = out["set"].astype(int)
+    return out
 
 
-    del gyr_df["epoch (ms)"]
-    del gyr_df["time (01:00)"]
-    del gyr_df["elapsed (s)"]
+def process_recording(acc_raw: pd.DataFrame, gyr_raw: pd.DataFrame, rule: str = "200ms") -> pd.DataFrame:
+    """Single (acc, gyr) recording -> resampled sensor frame. Used at inference time,
+    so a new upload goes through exactly the same steps as the training data."""
+    acc, gyr = _to_time_index(acc_raw), _to_time_index(gyr_raw)
+    merged = merge_sensors(acc, gyr)[SENSOR_COLS]
+    out = merged.resample(rule).mean().dropna()
+    return out
 
-    return acc_df,gyr_df
 
-acc_df,gyr_df = read_data_from_files(files)
-# --------------------------------------------------------------
-# Merging datasets
-# --------------------------------------------------------------
+def main() -> pd.DataFrame:
+    cfg = load_config()
+    files = list(path("raw_data").glob("*.csv"))
+    if not files:
+        raise FileNotFoundError(f"No CSV files found in {path('raw_data')}")
+    log.info("Reading %d raw files", len(files))
+    acc_df, gyr_df = read_data_from_files(files)
+    merged = merge_sensors(acc_df, gyr_df)
+    data = resample(merged, cfg["data"]["resample_rule"])
+    out = path("interim") / DATA_PROCESSED
+    data.to_pickle(out)
+    log.info("Saved %s rows x %s cols -> %s", *data.shape, out.relative_to(out.parents[2]))
+    log.info("Rows per label: %s", data["label"].value_counts().to_dict())
+    return data
 
-data_merged = pd.concat([acc_df.iloc[:,:3],gyr_df],axis=1) # column wise
-#data_merged.dropna()
 
-# rename columns 
-data_merged.columns=[
-    "acc_x",
-    "acc_y",
-    "acc_z",
-    "gyr_x",
-    "gyr_y",
-    "gyr_z",
-    "participant",
-    "label",
-    "category",
-    "set",
-]
-
-# --------------------------------------------------------------
-# Resample data (frequency conversion)
-# --------------------------------------------------------------
-
-# Accelerometer:    12.500HZ
-# Gyroscope:        25.000Hz
-
-sample ={
-    "acc_x": "mean",
-    "acc_y": "mean",
-    "acc_z": "mean",
-    "gyr_x": "mean",
-    "gyr_y": "mean",
-    "gyr_z": "mean",
-    "label":"last",
-    "category":"last",
-    "participant":"last",
-    "set":"last",
-}
-data_merged[:1000].resample(rule = "200ms").apply(sample)
-
-#split by day
-days =[g for n,g in data_merged.groupby(pd.Grouper(freq="D"))]
-data_resampled = pd.concat([df.resample(rule = "200ms").apply(sample).dropna() for df in days])
-data_resampled.info()
-
-data_resampled["set"]= data_resampled["set"].astype("int")
-# --------------------------------------------------------------
-# Export dataset
-# -------------------------------------------------------------- 
-# explorting the dataframe in searlized format
-data_resampled.to_pickle("../../data/interim/01_data_processed.pkl")
+if __name__ == "__main__":
+    main()

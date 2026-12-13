@@ -1,0 +1,41 @@
+{
+  "n_sets": 85,
+  "baseline_mae_acc_r_0.4Hz": 1.165,
+  "lopo_mae": 0.6,
+  "lopo_exact_match_rate": 0.659,
+  "lopo_within_1_rep_rate": 0.871,
+  "lopo_mae_per_exercise": {
+    "bench": 0.158,
+    "dead": 0.364,
+    "ohp": 1.05,
+    "row": 0.0,
+    "squat": 1.533
+  },
+  "final_params": {
+    "bench": {
+      "column": "gyr_y",
+      "cutoff": 0.55,
+      "prominence": 0.1
+    },
+    "dead": {
+      "column": "acc_y",
+      "cutoff": 0.4,
+      "prominence": 0.0
+    },
+    "ohp": {
+      "column": "acc_r",
+      "cutoff": 0.65,
+      "prominence": 0.3
+    },
+    "row": {
+      "column": "acc_y",
+      "cutoff": 0.7,
+      "prominence": 0.2
+    },
+    "squat": {
+      "column": "acc_x",
+      "cutoff": 0.45,
+      "prominence": 0.0
+    }
+  }
+}

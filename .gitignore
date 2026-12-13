@@ -88,3 +88,19 @@ target/
 
 # Mypy cache
 .mypy_cache/
+
+
+# Virtual environments
+venv/
+.venv/
+ENV/
+env.bak/
+venv.bak/
+
+# Generated artifacts (reproduce with `make pipeline`)
+data/interim/*.pkl
+data/processed/*.pkl
+models/*.joblib
+mlruns/
+.pytest_cache/
+.ruff_cache/
