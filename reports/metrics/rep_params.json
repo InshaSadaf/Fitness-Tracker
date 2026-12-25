@@ -1,0 +1,27 @@
+{
+  "bench": {
+    "column": "gyr_y",
+    "cutoff": 0.55,
+    "prominence": 0.1
+  },
+  "dead": {
+    "column": "acc_y",
+    "cutoff": 0.4,
+    "prominence": 0.0
+  },
+  "ohp": {
+    "column": "acc_r",
+    "cutoff": 0.65,
+    "prominence": 0.3
+  },
+  "row": {
+    "column": "acc_y",
+    "cutoff": 0.7,
+    "prominence": 0.2
+  },
+  "squat": {
+    "column": "acc_x",
+    "cutoff": 0.45,
+    "prominence": 0.0
+  }
+}

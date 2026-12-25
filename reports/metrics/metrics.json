@@ -1,0 +1,37 @@
+{
+  "model": "mlp",
+  "feature_set": "4_+frequency+cluster",
+  "n_features": 120,
+  "best_params": {
+    "alpha": "0.0001",
+    "hidden_layer_sizes": "(100,)"
+  },
+  "best_params_raw": {
+    "model__alpha": 0.0001,
+    "model__hidden_layer_sizes": [
+      100
+    ]
+  },
+  "random_split_accuracy": 0.998,
+  "lopo_cv_accuracy_untuned": 0.9688,
+  "lopo_cv_accuracy_tuned": 0.9688,
+  "holdout_participant": "A",
+  "holdout_accuracy": 0.9939,
+  "holdout_macro_f1": 0.9926,
+  "holdout_per_class_f1": {
+    "bench": 0.9702,
+    "dead": 1.0,
+    "ohp": 0.9867,
+    "rest": 0.9985,
+    "row": 1.0,
+    "squat": 1.0
+  },
+  "lopo_accuracy_per_participant": {
+    "A": 0.9939,
+    "B": 0.9063,
+    "C": 0.946,
+    "D": 0.9979,
+    "E": 1.0
+  },
+  "lopo_macro_f1": 0.9814
+}

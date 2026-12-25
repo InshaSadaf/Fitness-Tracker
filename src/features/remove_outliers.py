@@ -1,248 +1,81 @@
-import pandas as pd
+"""Stage 2 — Outlier removal.
+
+Input : data/interim/01_data_processed.pkl
+Output: data/interim/02_outliers_removed_chauvenets.pkl
+
+IQR, Chauvenet and LOF were compared visually in
+notebooks/exploration/03_outlier_exploration.py. Chauvenet, applied *per exercise*, was
+chosen: sensor values are roughly normal within one exercise, and grouping by label
+stops a heavy deadlift from being flagged just because it differs from resting.
+Outliers become NaN (not dropped) so the time grid stays intact; they are interpolated
+in the feature stage.
+"""
+
+from __future__ import annotations
+
 import numpy as np
-import matplotlib.pyplot as plt
-import math
-import scipy
-from sklearn.neighbors import LocalOutlierFactor  # pip install scikit-learn
-# --------------------------------------------------------------
-# Load data
-# --------------------------------------------------------------
-df = pd.read_pickle("../../data/interim/01_data_processed.pkl")
-outlier_cols = list(df.columns[:6])
+import pandas as pd
+from scipy.special import erf
+from sklearn.neighbors import LocalOutlierFactor
+
+from src.config import DATA_NO_OUTLIERS, DATA_PROCESSED, load_config, path
+from src.utils.logger import get_logger
+
+log = get_logger(__name__)
 
 
-# --------------------------------------------------------------
-# Plotting outliers
-# --------------------------------------------------------------
-plt.style.use('fivethirtyeight')
-plt.rcParams['figure.figsize'] = (20, 5)
-plt.rcParams['figure.dpi'] = 100
-
-df[["gyr_y","label"]].boxplot(by = "label",figsize = (20,10))
-#acc columns
-df[outlier_cols[:3]+ ["label"]].boxplot(by = "label",figsize = (20,10),layout = (1,3))
-#gyr columns
-df[outlier_cols[3:]+ ["label"]].boxplot(by = "label",figsize = (20,10),layout = (1,3))
-
-def plot_binary_outliers(dataset, col, outlier_col, reset_index):
-    """ Plot outliers in case of a binary outlier score. Here, the col specifies the real data
-    column and outlier_col the columns with a binary value (outlier or not).
-
-    Args:
-        dataset (pd.DataFrame): The dataset
-        col (string): Column that you want to plot
-        outlier_col (string): Outlier column marked with true/false
-        reset_index (bool): whether to reset the index for plotting
-    """
-
-    dataset = dataset.dropna(axis=0, subset=[col, outlier_col])
-    dataset[outlier_col] = dataset[outlier_col].astype("bool")
-
-
-    if reset_index:
-        dataset = dataset.reset_index()
-
-    fig, ax = plt.subplots()
-
-    plt.xlabel("samples")
-    plt.ylabel("value")
-
-    # Plot non outliers in default color
-    ax.plot(
-        dataset.index[~dataset[outlier_col]],
-        dataset[col][~dataset[outlier_col]],
-        "+",
-    )
-    # Plot data points that are outliers in red
-    ax.plot(
-        dataset.index[dataset[outlier_col]],
-        dataset[col][dataset[outlier_col]],
-        "r+",
-    )
-
-    plt.legend(
-        ["outlier " + col, "no outlier " + col],
-        loc="upper center",
-        ncol=2,
-        fancybox=True,
-        shadow=True,
-    )
-    plt.show()
-
-
-
-# --------------------------------------------------------------
-# Interquartile range (distribution based)
-# --------------------------------------------------------------
-
-# Insert IQR function
-def mark_outliers_iqr(dataset, col):
-    """Function to mark values as outliers using the IQR method.
-
-    Args:
-        dataset (pd.DataFrame): The dataset
-        col (string): The column you want apply outlier detection to
-
-    Returns:
-        pd.DataFrame: The original dataframe with an extra boolean column 
-        indicating whether the value is an outlier or not.
-    """
-
+def mark_outliers_iqr(dataset: pd.DataFrame, col: str) -> pd.DataFrame:
     dataset = dataset.copy()
-
-    Q1 = dataset[col].quantile(0.25)
-    Q3 = dataset[col].quantile(0.75)
-    IQR = Q3 - Q1
-
-    lower_bound = Q1 - 1.5 * IQR
-    upper_bound = Q3 + 1.5 * IQR
-
-    dataset[col + "_outlier"] = (dataset[col] < lower_bound) | (
-        dataset[col] > upper_bound
-    )
-
+    q1, q3 = dataset[col].quantile([0.25, 0.75])
+    iqr = q3 - q1
+    dataset[col + "_outlier"] = (dataset[col] < q1 - 1.5 * iqr) | (dataset[col] > q3 + 1.5 * iqr)
     return dataset
 
-# Plot a single column
-col = "acc_x"
-dataset = mark_outliers_iqr(df, col)
-plot_binary_outliers(dataset=dataset, col=col, outlier_col=col + "_outlier", reset_index=True)
 
-# Loop over all columns
-for col in outlier_cols:
-    dataset = mark_outliers_iqr(df, col)
-    plot_binary_outliers(dataset=dataset, col=col, outlier_col=col + "_outlier", reset_index=True)
-
-# --------------------------------------------------------------
-# Chauvenets criteron (distribution based)
-# --------------------------------------------------------------
-
-# Check for normal distribution
-
-#acc columns
-df[outlier_cols[:3]+ ["label"]].plot.hist(by = "label",figsize = (20,10),layout = (3,3))
-#gyr columns
-df[outlier_cols[3:]+ ["label"]].plot.hist(by = "label",figsize = (20,10),layout = (3,3))
-
-# Insert Chauvenet's function
-def mark_outliers_chauvenet(dataset, col, C=2):
-    """Finds outliers in the specified column of datatable and adds a binary column with
-    the same name extended with '_outlier' that expresses the result per data point.
-    Args:
-        dataset (pd.DataFrame): The dataset
-        col (string): The column you want apply outlier detection to
-        C (int, optional): Degree of certainty for the identification of outliers given the assumption 
-                           of a normal distribution, typicaly between 1 - 10. Defaults to 2.
-
-    Returns:
-        pd.DataFrame: The original dataframe with an extra boolean column 
-        indicating whether the value is an outlier or not.
-    """
-
-    # Compute the mean and standard deviation.
-    mean = dataset[col].mean()
-    std = dataset[col].std()
-    N = len(dataset.index)
-    criterion = 1.0 / (C * N)
-
-    # Consider the deviation for the data points.
-    deviation = abs(dataset[col] - mean) / std
-
-    # Express the upper and lower bounds.
-    low = -deviation / math.sqrt(C)
-    high = deviation / math.sqrt(C)
-    prob = []
-    mask = []
-
-    # Pass all rows in the dataset.
-    for i in range(0, len(dataset.index)):
-        # Determine the probability of observing the point
-        prob.append(
-            1.0 - 0.5 * (scipy.special.erf(high[i]) - scipy.special.erf(low[i]))
-        )
-        # And mark as an outlier when the probability is below our criterion.
-        mask.append(prob[i] < criterion)
-    dataset[col + "_outlier"] = mask
+def mark_outliers_chauvenet(dataset: pd.DataFrame, col: str, C: float = 2) -> pd.DataFrame:
+    """Vectorised Chauvenet's criterion (the loop version was O(n) Python calls)."""
+    dataset = dataset.copy()
+    mean, std, n = dataset[col].mean(), dataset[col].std(), len(dataset)
+    if std == 0 or n == 0:
+        dataset[col + "_outlier"] = False
+        return dataset
+    criterion = 1.0 / (C * n)
+    deviation = (dataset[col] - mean).abs() / std
+    high = deviation / np.sqrt(C)
+    prob = 1.0 - 0.5 * (erf(high) - erf(-high))
+    dataset[col + "_outlier"] = prob < criterion
     return dataset
 
-# Loop over all columns
-for col in outlier_cols:
-    dataset = mark_outliers_chauvenet(df, col)
-    plot_binary_outliers(dataset=dataset, col=col, outlier_col=col + "_outlier", reset_index=True)
 
-# --------------------------------------------------------------
-# Local outlier factor (distance based)
-# --------------------------------------------------------------
-
-# Insert LOF function
-def mark_outliers_lof(dataset, columns, n=20):
-    """Mark values as outliers using LOF
-
-    Args:
-        dataset (pd.DataFrame): The dataset
-        col (string): The column you want apply outlier detection to
-        n (int, optional): n_neighbors. Defaults to 20.
-    
-    Returns:
-        pd.DataFrame: The original dataframe with an extra boolean column
-        indicating whether the value is an outlier or not.
-    """
-    
+def mark_outliers_lof(dataset: pd.DataFrame, columns: list[str], n: int = 20) -> pd.DataFrame:
     dataset = dataset.copy()
-
     lof = LocalOutlierFactor(n_neighbors=n)
-    data = dataset[columns]
-    outliers = lof.fit_predict(data)
-    X_scores = lof.negative_outlier_factor_
+    dataset["outlier_lof"] = lof.fit_predict(dataset[columns]) == -1
+    return dataset
 
-    dataset["outlier_lof"] = outliers == -1
-    return dataset, outliers, X_scores
 
-# Loop over all columns
-dataset, outliers, X_scores = mark_outliers_lof(df, outlier_cols)
-for col in outlier_cols:
-    plot_binary_outliers(dataset=dataset, col=col, outlier_col="outlier_lof", reset_index=True)
+def remove_outliers(df: pd.DataFrame, cols: list[str], C: float = 2) -> pd.DataFrame:
+    out = df.copy()
+    for col in cols:
+        for label in df["label"].unique():
+            mask = df["label"] == label
+            marked = mark_outliers_chauvenet(df.loc[mask], col, C)
+            flagged = marked[col + "_outlier"]
+            out.loc[flagged[flagged].index.intersection(out.index[mask]), col] = np.nan
+            log.debug("Removed %d from %s for %s", int(flagged.sum()), col, label)
+    return out
 
-# --------------------------------------------------------------
-# Check outliers grouped by label
-# --------------------------------------------------------------
-label = "dead"
-for col in outlier_cols:
-    dataset = mark_outliers_iqr(df[df["label"]==label],col)
-    plot_binary_outliers(dataset=dataset, col=col, outlier_col=col + "_outlier", reset_index=True)
 
-for col in outlier_cols:
-    dataset = mark_outliers_chauvenet(df[df["label"]==label],col)
-    plot_binary_outliers(dataset=dataset, col=col, outlier_col=col + "_outlier", reset_index=True)
+def main() -> pd.DataFrame:
+    cfg = load_config()
+    df = pd.read_pickle(path("interim") / DATA_PROCESSED)
+    cols = cfg["data"]["sensor_cols"]
+    cleaned = remove_outliers(df, cols, cfg["outliers"]["chauvenet_c"])
+    n_removed = int(cleaned[cols].isna().sum().sum() - df[cols].isna().sum().sum())
+    cleaned.to_pickle(path("interim") / DATA_NO_OUTLIERS)
+    log.info("Chauvenet (per label): marked %d sensor values as NaN -> %s", n_removed, DATA_NO_OUTLIERS)
+    return cleaned
 
-dataset, outliers, X_scores = mark_outliers_lof(df[df["label"]==label], outlier_cols)
-for col in outlier_cols:
-    plot_binary_outliers(dataset=dataset, col=col, outlier_col="outlier_lof", reset_index=True)
 
-# --------------------------------------------------------------
-# Choose method and deal with outliers
-# --------------------------------------------------------------
-
-# Test on single column
-col = "gyr_z"
-dataset = mark_outliers_chauvenet(df,col)
-dataset[dataset["gyr_z_outlier"]]
-
-dataset.loc[dataset["gyr_z_outlier"],"gyr_z"]= np.nan
-# Create a loop
-outlier_removed_df = df.copy()
-for col in outlier_cols:
-    for label in df['label'].unique():
-        dataset = mark_outliers_chauvenet(df[df["label"]==label],col)
-        # replace values marked as outlier
-        dataset.loc[dataset[col + "_outlier"],col]= np.nan
-        # update the col in original dataframe
-        outlier_removed_df.loc[(outlier_removed_df["label"]== label),col]= dataset[col]
-        n_outlier = len(dataset) - len(dataset[col].dropna())
-        print(f"Removed {n_outlier} from {col} for {label}")
-
-outlier_removed_df.info()
-# --------------------------------------------------------------
-# Export new dataframe
-# --------------------------------------------------------------
-outlier_removed_df.to_pickle("../../data/interim/02_outliers_removed_chauvenets.pkl")
+if __name__ == "__main__":
+    main()

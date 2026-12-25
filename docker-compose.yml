@@ -1,0 +1,13 @@
+services:
+  api:
+    build: .
+    image: fitness-tracker:latest
+    ports: ["8000:8000"]
+
+  demo:
+    image: fitness-tracker:latest
+    depends_on: [api]
+    command: ["streamlit", "run", "app/streamlit_app.py", "--server.address=0.0.0.0", "--server.port=8501"]
+    ports: ["8501:8501"]
+    healthcheck:
+      disable: true
